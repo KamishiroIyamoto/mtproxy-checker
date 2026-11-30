@@ -1,0 +1,83 @@
+version: 2
+project_name: mtproxy-checker
+
+before:
+  hooks:
+    - go mod tidy
+
+builds:
+  - id: mtproxy-checker
+    main: .
+    binary: mtproxy-checker
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - "{{ .Env.GOARCH }}"
+    ldflags:
+      - -s -w -X main.version={{.Version}} -X main.commit={{.Commit}} -X main.date={{.Date}}
+
+archives:
+  - id: mtproxy-checker
+    ids:
+      - mtproxy-checker
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+
+checksum:
+  name_template: "checksums_{{ .Env.GOARCH }}.txt"
+
+nfpms:
+  - id: mtproxy-checker
+    package_name: mtproxy-checker
+    ids:
+      - mtproxy-checker
+    vendor: KamishiroIyamoto
+    homepage: https://github.com/KamishiroIyamoto/mtproxy-checker
+    maintainer: KamishiroIyamoto
+    description: A small Go utility that checks which MTProto proxies work.
+    license: MIT
+    formats:
+      - deb
+      - rpm
+      - apk
+      - archlinux
+      - ipk
+      - termux.deb
+      - msix
+    bindir: /usr/bin
+    msix:
+      publisher: "CN=KamishiroIyamoto, O=KamishiroIyamoto, C=US"
+      properties:
+        logo: ./assets/logo.png
+      applications:
+        - id: mtproxy-checker
+          executable: mtproxy-checker.exe
+
+flatpak:
+  - id: mtproxy-checker
+    ids:
+      - mtproxy-checker
+    app_id: com.KamishiroIyamoto.mtproxy-checker
+    runtime: org.freedesktop.Platform
+    runtime_version: "26.08"
+    sdk: org.freedesktop.Sdk
+    finish_args:
+      - --share=network
+      - --share=ipc
+      - --socket=x11
+      - --socket=wayland
+      - --filesystem=home
+      - --filesystem=xdg-download
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"

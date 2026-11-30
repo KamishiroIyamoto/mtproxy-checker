@@ -1,0 +1,145 @@
+name: goreleaser
+
+on:
+  push:
+    tags:
+      - "*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build ${{ matrix.arch }}
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: stable
+
+      - name: Install Flatpak
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder
+
+      - name: Run GoReleaser (build only)
+        uses: goreleaser/goreleaser-action@v7
+        with:
+          distribution: goreleaser
+          version: "~> v2"
+          args: release --clean --skip=publish -p 1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GOARCH: ${{ matrix.arch }}
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.arch }}
+          path: dist/
+          retention-days: 1
+
+  release:
+    name: Create release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: dist/
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/*.deb
+            dist/*.rpm
+            dist/*.apk
+            dist/*.pkg.tar.zst
+            dist/*.ipk
+            dist/*.msix
+            dist/*.flatpak
+            dist/checksums_*.txt
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  homebrew:
+    name: Update Homebrew tap
+    needs: release
+    if: ${{ !contains(github.ref_name, '-') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: dist/
+
+      - name: Checkout tap
+        uses: actions/checkout@v7
+        with:
+          repository: KamishiroIyamoto/homebrew-tap
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          path: tap
+
+      - name: Generate and push cask
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          VERSION="${TAG#v}"
+          SHA_AMD64=$(sha256sum "dist/mtproxy-checker_${VERSION}_darwin_amd64.tar.gz" | cut -d' ' -f1)
+          SHA_ARM64=$(sha256sum "dist/mtproxy-checker_${VERSION}_darwin_arm64.tar.gz" | cut -d' ' -f1)
+
+          mkdir -p tap/Casks
+          cat > tap/Casks/mtproxy-checker.rb <<EOF
+          cask "mtproxy-checker" do
+            arch arm: "arm64", intel: "amd64"
+
+            version "${VERSION}"
+            sha256 arm:   "${SHA_ARM64}",
+                   intel: "${SHA_AMD64}"
+
+            url "https://github.com/KamishiroIyamoto/mtproxy-checker/releases/download/${TAG}/mtproxy-checker_#{version}_darwin_#{arch}.tar.gz"
+            name "mtproxy-checker"
+            desc "A small Go utility that checks which MTProto proxies work"
+            homepage "https://github.com/KamishiroIyamoto/mtproxy-checker"
+
+            binary "mtproxy-checker"
+
+            # The binary is not signed or notarized: remove the quarantine flag
+            # so that Gatekeeper doesn't block it.
+            postflight do
+              system_command "/usr/bin/xattr",
+                             args: ["-dr", "com.apple.quarantine", "#{staged_path}/mtproxy-checker"]
+            end
+          end
+          EOF
+
+          cd tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/mtproxy-checker.rb
+          git diff --cached --quiet || git commit -m "mtproxy-checker ${VERSION}"
+          git push

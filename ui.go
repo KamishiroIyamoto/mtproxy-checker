@@ -38,7 +38,7 @@ func newConsole() *console {
 	dumb := os.Getenv("TERM") == "dumb"
 
 	c.unicode = !dumb && unicodeSupported()
-	switch strings.ToLower(os.Getenv("MTPROXY_EMOJI")) {
+	switch strings.ToLower(os.Getenv("MTPROXY_CHECKER_EMOJI")) {
 	case "0", "false", "no", "off":
 		c.unicode = false
 	case "1", "true", "yes", "on":
@@ -55,7 +55,7 @@ func newConsole() *console {
 }
 
 func (c *console) say(icon, format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "%s %s\n", icon, fmt.Sprintf(format, args...))
+	_, _ = fmt.Fprintf(os.Stderr, "%s %s\n", icon, fmt.Sprintf(format, args...))
 }
 
 func (c *console) fail(err error) {

@@ -16,11 +16,13 @@ import (
 	"time"
 )
 
+var version = "dev"
+
 func main() {
 	flag.Usage = usage
-	cleanOnly := flag.Bool("clean", false, "")
+	cleanOnly := flag.Bool("clean", false, "delete the saved proxy lists")
+	updateOnly := flag.Bool("update", false, "update to the latest version")
 	flag.Parse()
-
 	if flag.NArg() > 0 {
 		ui.fail(fmt.Errorf("unexpected argument %q", flag.Arg(0)))
 		flag.Usage()
@@ -28,9 +30,12 @@ func main() {
 	}
 
 	var err error
-	if *cleanOnly {
+	switch {
+	case *updateOnly:
+		err = updateFromGitHub(version)
+	case *cleanOnly:
 		err = cleanDataFiles()
-	} else {
+	default:
 		err = run()
 	}
 
@@ -47,27 +52,33 @@ func main() {
 
 func usage() {
 	w := flag.CommandLine.Output()
-	fmt.Fprintf(w, `Usage: mtproxy [--clean]
+	_, _ = fmt.Fprintf(w, `Usage: mtproxy-checker [--update] [--clean]
 
 Downloads a fresh MTProto proxy list, checks every proxy and prints
 the working ones, fastest first.
 
 Options:
+  --update    update to the latest version. Binaries downloaded as an archive
+              update themselves; for packages (deb, rpm, apk, ...) the new
+              package is downloaded and the install command is printed;
+              for Homebrew the brew command is printed
   --clean     delete %s and %s, then exit
   -h, --help  show this help
 
 Files are kept in: %s
 
 Environment:
-  MTPROXY_EMOJI=0|1   force plain-text or emoji output
+  MTPROXY_CHECKER_EMOJI=0|1   force plain-text or emoji output
 `, inputFileName, outputFileName, storageDir())
 }
 
 func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-
 	go func() { <-ctx.Done(); stop() }()
+
+	updateCh := startUpdateCheck(version)
+	defer reportUpdate(updateCh, version)
 
 	dir := storageDir()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -106,7 +117,6 @@ func run() error {
 
 	st := &stats{total: int64(len(entries))}
 	start := time.Now()
-
 	done := make(chan struct{})
 	var progressWG sync.WaitGroup
 	progressWG.Go(func() { renderProgress(st, start, done) })
@@ -115,7 +125,6 @@ func run() error {
 	for r := range check(ctx, entries, st) {
 		working = append(working, r)
 	}
-
 	close(done)
 	progressWG.Wait()
 
@@ -152,7 +161,6 @@ func run() error {
 	}
 	ui.say(ui.icons.Fast, "Fastest one answered in %s", working[0].latency.Round(time.Millisecond))
 	ui.say(ui.icons.Save, "Saved to %s", outputFile)
-
 	fmt.Fprintln(os.Stderr)
 	ui.say(ui.icons.OK, "Working proxies, fastest first:")
 	for _, r := range working {

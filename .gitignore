@@ -1,5 +1,7 @@
 mtproxy
+mtproxy-checker
 *.exe
 .DS_Store
 *.log
 /.idea
+dist/
