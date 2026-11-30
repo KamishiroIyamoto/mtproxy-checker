@@ -12,6 +12,7 @@ jobs:
   build:
     name: Build ${{ matrix.arch }}
     strategy:
+      fail-fast: false
       matrix:
         include:
           - runner: ubuntu-latest
@@ -30,26 +31,52 @@ jobs:
         with:
           go-version: stable
 
-      - name: Install Flatpak
+      - name: Set up Flatpak
         run: |
           sudo apt-get update
           sudo apt-get install -y flatpak flatpak-builder
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          sudo flatpak install --system -y --noninteractive flathub \
+            org.freedesktop.Platform//26.08 \
+            org.freedesktop.Sdk//26.08
+          flatpak list
+
+      - name: Prepare GoReleaser config for ${{ matrix.arch }}
+        run: |
+          sed 's/- amd64 # CI_ARCH/- ${{ matrix.arch }}/' .goreleaser.yaml > "$RUNNER_TEMP/goreleaser.yaml"
+          grep -n -A1 'goarch:' "$RUNNER_TEMP/goreleaser.yaml"
+          grep -q -- '- ${{ matrix.arch }}$' "$RUNNER_TEMP/goreleaser.yaml"
 
       - name: Run GoReleaser (build only)
         uses: goreleaser/goreleaser-action@v7
         with:
           distribution: goreleaser
           version: "~> v2"
-          args: release --clean --skip=publish -p 1
+          args: release --clean --skip=publish -p 1 --config ${{ runner.temp }}/goreleaser.yaml
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GOARCH: ${{ matrix.arch }}
+          MATRIX_ARCH: ${{ matrix.arch }}
+
+      - name: List results
+        run: ls -la dist/
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
           name: dist-${{ matrix.arch }}
-          path: dist/
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/*.deb
+            dist/*.rpm
+            dist/*.apk
+            dist/*.pkg.tar.zst
+            dist/*.ipk
+            dist/*.msix
+            dist/*.flatpak
+            dist/checksums_*.txt
+          if-no-files-found: error
           retention-days: 1
 
   release:
@@ -64,20 +91,13 @@ jobs:
           merge-multiple: true
           path: dist/
 
+      - name: List files
+        run: ls -la dist/
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            dist/*.tar.gz
-            dist/*.zip
-            dist/*.deb
-            dist/*.rpm
-            dist/*.apk
-            dist/*.pkg.tar.zst
-            dist/*.ipk
-            dist/*.msix
-            dist/*.flatpak
-            dist/checksums_*.txt
+          files: dist/*
           generate_release_notes: true
           prerelease: ${{ contains(github.ref_name, '-') }}
         env:
@@ -87,6 +107,7 @@ jobs:
     name: Update Homebrew tap
     needs: release
     if: ${{ !contains(github.ref_name, '-') }}
+    continue-on-error: true
     runs-on: ubuntu-latest
     steps:
       - name: Download all artifacts

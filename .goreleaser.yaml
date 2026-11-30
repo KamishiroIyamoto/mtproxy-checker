@@ -16,7 +16,7 @@ builds:
       - darwin
       - windows
     goarch:
-      - "{{ .Env.GOARCH }}"
+      - amd64 # CI_ARCH
     ldflags:
       - -s -w -X main.version={{.Version}} -X main.commit={{.Commit}} -X main.date={{.Date}}
 
@@ -30,7 +30,7 @@ archives:
     name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
 
 checksum:
-  name_template: "checksums_{{ .Env.GOARCH }}.txt"
+  name_template: "checksums_{{ .Env.MATRIX_ARCH }}.txt"
 
 nfpms:
   - id: mtproxy-checker
