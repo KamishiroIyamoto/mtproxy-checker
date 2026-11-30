@@ -44,9 +44,16 @@ jobs:
 
       - name: Prepare GoReleaser config for ${{ matrix.arch }}
         run: |
-          sed 's/- amd64 # CI_ARCH/- ${{ matrix.arch }}/' .goreleaser.yaml > "$RUNNER_TEMP/goreleaser.yaml"
-          grep -n -A1 'goarch:' "$RUNNER_TEMP/goreleaser.yaml"
-          grep -q -- '- ${{ matrix.arch }}$' "$RUNNER_TEMP/goreleaser.yaml"
+          set -euo pipefail
+          CFG="$RUNNER_TEMP/goreleaser.yaml"
+          cp .goreleaser.yaml "$CFG"
+          sed -i 's/- amd64 # CI_ARCH/- ${{ matrix.arch }}/' "$CFG"
+          grep -q -- '- ${{ matrix.arch }}$' "$CFG"
+          # Android (Termux) is only built in the arm64 job.
+          if [ "${{ matrix.arch }}" != "arm64" ]; then
+            sed -i '/# BEGIN ANDROID/,/# END ANDROID/d' "$CFG"
+          fi
+          cat "$CFG"
 
       - name: Run GoReleaser (build only)
         uses: goreleaser/goreleaser-action@v7
@@ -60,6 +67,19 @@ jobs:
 
       - name: List results
         run: ls -la dist/
+
+      - name: Verify Termux package
+        if: matrix.arch == 'arm64'
+        run: |
+          set -euo pipefail
+          PKG=$(ls dist/*android_arm64*.deb | head -n1)
+          echo "Termux package: $PKG"
+          dpkg-deb -c "$PKG"
+          dpkg-deb -c "$PKG" | grep -q 'data/data/com.termux/files/usr/bin/mtproxy-checker$' || {
+            echo "::error::The binary in $PKG is not installed into the Termux prefix"
+            exit 1
+          }
+          ls dist/*_android_arm64.tar.gz
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
@@ -107,7 +127,6 @@ jobs:
     name: Update Homebrew tap
     needs: release
     if: ${{ !contains(github.ref_name, '-') }}
-    continue-on-error: true
     runs-on: ubuntu-latest
     steps:
       - name: Download all artifacts
@@ -117,24 +136,31 @@ jobs:
           merge-multiple: true
           path: dist/
 
-      - name: Checkout tap
-        uses: actions/checkout@v7
-        with:
-          repository: KamishiroIyamoto/homebrew-tap
-          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
-          path: tap
-
       - name: Generate and push cask
         env:
           TAG: ${{ github.ref_name }}
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
         run: |
           set -euo pipefail
+          if [ -z "${TAP_TOKEN}" ]; then
+            echo "::error::Secret HOMEBREW_TAP_TOKEN is not set"
+            exit 1
+          fi
+
           VERSION="${TAG#v}"
           SHA_AMD64=$(sha256sum "dist/mtproxy-checker_${VERSION}_darwin_amd64.tar.gz" | cut -d' ' -f1)
           SHA_ARM64=$(sha256sum "dist/mtproxy-checker_${VERSION}_darwin_arm64.tar.gz" | cut -d' ' -f1)
 
-          mkdir -p tap/Casks
-          cat > tap/Casks/mtproxy-checker.rb <<EOF
+          git clone "https://x-access-token:${TAP_TOKEN}@github.com/KamishiroIyamoto/homebrew-tap.git" tap
+          cd tap
+          if ! git rev-parse --verify -q HEAD >/dev/null; then
+            echo "The tap is empty - creating branch main"
+            git symbolic-ref HEAD refs/heads/main
+          fi
+          BRANCH=$(git symbolic-ref --short HEAD)
+
+          mkdir -p Casks
+          cat > Casks/mtproxy-checker.rb <<EOF
           cask "mtproxy-checker" do
             arch arm: "arm64", intel: "amd64"
 
@@ -158,9 +184,14 @@ jobs:
           end
           EOF
 
-          cd tap
+          cat Casks/mtproxy-checker.rb
+
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add Casks/mtproxy-checker.rb
-          git diff --cached --quiet || git commit -m "mtproxy-checker ${VERSION}"
-          git push
+          if git diff --cached --quiet; then
+            echo "Cask is already up to date"
+            exit 0
+          fi
+          git commit -m "mtproxy-checker ${VERSION}"
+          git push origin "HEAD:${BRANCH}"

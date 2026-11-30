@@ -20,10 +20,27 @@ builds:
     ldflags:
       - -s -w -X main.version={{.Version}} -X main.commit={{.Commit}} -X main.date={{.Date}}
 
+  # BEGIN ANDROID
+  - id: mtproxy-checker-android
+    main: .
+    binary: mtproxy-checker
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - android
+    goarch:
+      - arm64
+    ldflags:
+      - -s -w -X main.version={{.Version}} -X main.commit={{.Commit}} -X main.date={{.Date}}
+  # END ANDROID
+
 archives:
   - id: mtproxy-checker
     ids:
       - mtproxy-checker
+      # BEGIN ANDROID
+      - mtproxy-checker-android
+      # END ANDROID
     format_overrides:
       - goos: windows
         formats: [zip]
@@ -37,6 +54,7 @@ nfpms:
     package_name: mtproxy-checker
     ids:
       - mtproxy-checker
+    file_name_template: "{{ .PackageName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     vendor: KamishiroIyamoto
     homepage: https://github.com/KamishiroIyamoto/mtproxy-checker
     maintainer: KamishiroIyamoto
@@ -48,7 +66,6 @@ nfpms:
       - apk
       - archlinux
       - ipk
-      - termux.deb
       - msix
     bindir: /usr/bin
     msix:
@@ -58,6 +75,22 @@ nfpms:
       applications:
         - id: mtproxy-checker
           executable: mtproxy-checker.exe
+
+  # BEGIN ANDROID
+  - id: mtproxy-checker-termux
+    package_name: mtproxy-checker
+    ids:
+      - mtproxy-checker-android
+    file_name_template: "{{ .PackageName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    vendor: KamishiroIyamoto
+    homepage: https://github.com/KamishiroIyamoto/mtproxy-checker
+    maintainer: KamishiroIyamoto
+    description: A small Go utility that checks which MTProto proxies work.
+    license: MIT
+    formats:
+      - termux.deb
+    bindir: /usr/bin
+  # END ANDROID
 
 flatpak:
   - id: mtproxy-checker

@@ -50,6 +50,19 @@ func globExists(pattern string) bool {
 	return err == nil && len(m) > 0
 }
 
+func termuxPrefix() string {
+	if p := os.Getenv("PREFIX"); p != "" {
+		return p
+	}
+	return "/data/data/com.termux/files/usr"
+}
+
+func isTermux(exe string) bool {
+	return runtime.GOOS == "android" ||
+		os.Getenv("TERMUX_VERSION") != "" ||
+		strings.Contains(exe, "/com.termux/")
+}
+
 func detectInstallMethod() installMethod {
 	exe, err := os.Executable()
 	if err != nil {
@@ -59,12 +72,8 @@ func detectInstallMethod() installMethod {
 		exe = resolved
 	}
 
-	if os.Getenv("TERMUX_VERSION") != "" || strings.Contains(exe, "/com.termux/") {
-		prefix := os.Getenv("PREFIX")
-		if prefix == "" {
-			prefix = "/data/data/com.termux/files/usr"
-		}
-		if fileExists(filepath.Join(prefix, "var/lib/dpkg/info", packageName+".list")) {
+	if isTermux(exe) {
+		if fileExists(filepath.Join(termuxPrefix(), "var/lib/dpkg/info", packageName+".list")) {
 			return methodTermux
 		}
 		return methodArchive
@@ -190,7 +199,7 @@ func fetchLatestAssets(ctx context.Context) ([]ghAsset, error) {
 
 func packageSuffix(m installMethod) string {
 	switch m {
-	case methodDeb:
+	case methodDeb, methodTermux:
 		return ".deb"
 	case methodRPM:
 		return ".rpm"
@@ -200,8 +209,6 @@ func packageSuffix(m installMethod) string {
 		return ".pkg.tar.zst"
 	case methodIpk:
 		return ".ipk"
-	case methodTermux:
-		return ".termux.deb"
 	case methodFlatpak:
 		return ".flatpak"
 	case methodMSIX:
@@ -210,23 +217,58 @@ func packageSuffix(m installMethod) string {
 	return ""
 }
 
+func archAliases() []string {
+	switch runtime.GOARCH {
+	case "amd64":
+		return []string{"amd64", "x86_64"}
+	case "arm64":
+		return []string{"arm64", "aarch64"}
+	}
+	return []string{runtime.GOARCH}
+}
+
+func containsToken(name, token string) bool {
+	isSep := func(b byte) bool { return b == '_' || b == '-' || b == '.' }
+	for i := 0; i < len(name); {
+		j := strings.Index(name[i:], token)
+		if j < 0 {
+			return false
+		}
+		start := i + j
+		end := start + len(token)
+		if (start == 0 || isSep(name[start-1])) && (end == len(name) || isSep(name[end])) {
+			return true
+		}
+		i = start + 1
+	}
+	return false
+}
+
+func containsAnyToken(name string, tokens ...string) bool {
+	for _, t := range tokens {
+		if containsToken(name, t) {
+			return true
+		}
+	}
+	return false
+}
+
 func findAssetForMethod(assets []ghAsset, method installMethod) (*ghAsset, error) {
 	suffix := packageSuffix(method)
 	if suffix == "" {
 		return nil, fmt.Errorf("unsupported install method")
 	}
-
-	marker := fmt.Sprintf("_%s_%s", runtime.GOOS, runtime.GOARCH)
-	if method == methodTermux {
-		marker = "_" + runtime.GOARCH
-	}
+	arch := archAliases()
 
 	for i := range assets {
 		a := &assets[i]
-		if !strings.Contains(a.Name, marker) || !strings.HasSuffix(a.Name, suffix) {
+		name := strings.ToLower(a.Name)
+		if !strings.HasSuffix(name, suffix) || !containsAnyToken(name, arch...) {
 			continue
 		}
-		if method == methodDeb && strings.HasSuffix(a.Name, ".termux.deb") {
+
+		android := containsAnyToken(name, "android", "termux")
+		if (method == methodTermux) != android {
 			continue
 		}
 		return a, nil

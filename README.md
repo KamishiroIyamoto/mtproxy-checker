@@ -44,6 +44,8 @@ sha256sum -c checksums_amd64.txt --ignore-missing
 | Arch Linux | `mtproxy-checker_X.Y.Z_linux_<arch>.pkg.tar.zst` |
 | OpenWrt | `mtproxy-checker_X.Y.Z_linux_<arch>.ipk` |
 | Flatpak | `mtproxy-checker_X.Y.Z_linux_<arch>.flatpak` |
+| Termux (Android) | `mtproxy-checker_X.Y.Z_android_arm64.termux.deb` |
+| Android archive | `mtproxy-checker_X.Y.Z_android_arm64.tar.gz` |
 | Windows MSIX | `mtproxy-checker_X.Y.Z_windows_<arch>.msix` |
 | Windows archive | `mtproxy-checker_X.Y.Z_windows_<arch>.zip` |
 
@@ -142,6 +144,22 @@ Run it with:
 flatpak run com.KamishiroIyamoto.mtproxy-checker
 ```
 
+#### Termux (Android)
+
+Download the `android_arm64` Termux package from the Releases page in your browser, then in Termux run:
+
+```bash
+termux-setup-storage
+apt install ~/storage/downloads/mtproxy-checker_*_android_arm64*.deb
+```
+
+Alternatively, use the plain archive:
+
+```bash
+tar -xzf ~/storage/downloads/mtproxy-checker_X.Y.Z_android_arm64.tar.gz
+install -m 755 mtproxy-checker "$PREFIX/bin/"
+```
+
 ### Windows
 
 You have two options: a plain `.zip` archive (works everywhere) or an MSIX package.
@@ -232,6 +250,7 @@ Run `mtproxy-checker --update` to update. What it does depends on how the progra
 | `.pkg.tar.zst` | Same | `sudo pacman -U <path>` |
 | `.ipk` | Same | `opkg install <path>` |
 | Flatpak | Same. Run the printed command from a regular terminal, outside the Flatpak sandbox | `flatpak install --user --reinstall <path>` |
+| Termux package | Downloads the package (into `~/storage/downloads` if storage access is set up) and prints the command | `apt install <path>` |
 | MSIX | Same. Run the printed command in PowerShell | `Add-AppxPackage -Path <path> -ForceApplicationShutdown` |
 
 `<path>` is the full path of the downloaded file, which the program prints for you. If anything goes wrong (for example, no suitable package is found in the release), the program prints an error and a link to the [Releases](https://github.com/KamishiroIyamoto/mtproxy-checker/releases) page, so you can download the update manually.
@@ -302,6 +321,8 @@ Then remove the program the same way you installed it:
 | `.pkg.tar.zst` | `sudo pacman -R mtproxy-checker` |
 | `.ipk` | `opkg remove mtproxy-checker` |
 | Flatpak | `flatpak uninstall com.KamishiroIyamoto.mtproxy-checker` |
+| Termux package | `apt remove mtproxy-checker` |
+| Archive in Termux | `rm "$PREFIX/bin/mtproxy-checker"` |
 | MSIX | `Get-AppxPackage *mtproxy-checker* \| Remove-AppxPackage` |
 
 Packages downloaded by `--update` stay in your Downloads folder (for example `mtproxy-checker_X.Y.Z_linux_amd64.deb`); delete them manually if you don't need them.
