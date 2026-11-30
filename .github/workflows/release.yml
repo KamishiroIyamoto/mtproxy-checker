@@ -81,6 +81,12 @@ jobs:
           }
           ls dist/*_android_arm64.tar.gz
 
+      - name: Collect flatpak bundle
+        run: |
+          set -euo pipefail
+          find dist/flatpak -type f -name '*.flatpak' -exec cp -v {} dist/ \;
+          ls -la dist/*.flatpak
+
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
