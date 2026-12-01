@@ -4,16 +4,8 @@ project_name: mtproxy-checker
 before:
   hooks:
     - go mod tidy
-    - cmd: sh scripts/flatpak-assets.sh dist/flatpak/mtproxy-checker/x86_64
-      env:
-        - VERSION={{ .Version }}
-        - DATE={{ .Now.Format "2006-01-02" }}
-        - RELEASE_URL={{ .ReleaseURL }}
-    - cmd: sh scripts/flatpak-assets.sh dist/flatpak/mtproxy-checker/aarch64
-      env:
-        - VERSION={{ .Version }}
-        - DATE={{ .Now.Format "2006-01-02" }}
-        - RELEASE_URL={{ .ReleaseURL }}
+    - sh scripts/flatpak-assets.sh dist/flatpak/mtproxy-checker/x86_64
+    - sh scripts/flatpak-assets.sh dist/flatpak/mtproxy-checker/aarch64
 
 builds:
   - id: mtproxy-checker
