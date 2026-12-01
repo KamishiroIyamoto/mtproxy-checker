@@ -4,8 +4,6 @@ project_name: mtproxy-checker
 before:
   hooks:
     - go mod tidy
-    - sh scripts/flatpak-assets.sh dist/flatpak/mtproxy-checker/x86_64
-    - sh scripts/flatpak-assets.sh dist/flatpak/mtproxy-checker/aarch64
 
 builds:
   - id: mtproxy-checker
@@ -93,18 +91,6 @@ nfpms:
       - termux.deb
     bindir: /usr/bin
   # END ANDROID
-
-flatpak:
-  - id: mtproxy-checker
-    ids:
-      - mtproxy-checker
-    app_id: io.github.KamishiroIyamoto.mtproxy-checker
-    runtime: org.freedesktop.Platform
-    runtime_version: "26.08"
-    sdk: org.freedesktop.Sdk
-    finish_args:
-      - --share=network
-      - --filesystem=xdg-download
 
 changelog:
   sort: asc

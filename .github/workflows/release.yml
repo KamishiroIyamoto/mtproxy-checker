@@ -8,6 +8,9 @@ on:
 permissions:
   contents: write
 
+env:
+  APP_ID: io.github.KamishiroIyamoto.mtproxy-checker
+
 jobs:
   build:
     name: Build ${{ matrix.arch }}
@@ -31,17 +34,6 @@ jobs:
         with:
           go-version: stable
 
-      - name: Set up Flatpak
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y flatpak flatpak-builder gettext-base
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
-          sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          sudo flatpak install --system -y --noninteractive flathub \
-            org.freedesktop.Platform//26.08 \
-            org.freedesktop.Sdk//26.08
-          flatpak list
-
       - name: Prepare GoReleaser config for ${{ matrix.arch }}
         run: |
           set -euo pipefail
@@ -49,7 +41,6 @@ jobs:
           cp .goreleaser.yaml "$CFG"
           sed -i 's/- amd64 # CI_ARCH/- ${{ matrix.arch }}/' "$CFG"
           grep -q -- '- ${{ matrix.arch }}$' "$CFG"
-          # Android (Termux) is only built in the arm64 job.
           if [ "${{ matrix.arch }}" != "arm64" ]; then
             sed -i '/# BEGIN ANDROID/,/# END ANDROID/d' "$CFG"
           fi
@@ -81,12 +72,6 @@ jobs:
           }
           ls dist/*_android_arm64.tar.gz
 
-      - name: Collect flatpak bundle
-        run: |
-          set -euo pipefail
-          find dist/flatpak -type f -name '*.flatpak' -exec cp -v {} dist/ \;
-          ls -la dist/*.flatpak
-
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -100,7 +85,6 @@ jobs:
             dist/*.pkg.tar.zst
             dist/*.ipk
             dist/*.msix
-            dist/*.flatpak
             dist/checksums_*.txt
           if-no-files-found: error
           retention-days: 1
@@ -170,9 +154,94 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  flatpak:
+    name: Flatpak bundle ${{ matrix.farch }}
+    needs: source
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            arch: amd64
+            farch: x86_64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+            farch: aarch64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Download vendored tarball
+        uses: actions/download-artifact@v4
+        with:
+          name: dist-source
+          path: src/
+
+      - name: Set up Flatpak
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+
+      - name: Build
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          VERSION="${TAG#v}"
+          MANIFEST="packaging/flatpak/${APP_ID}.yml"
+
+          cp "src/mtproxy-checker-${VERSION}-vendored.tar.gz" \
+             packaging/flatpak/mtproxy-checker-vendored.tar.gz
+
+          flatpak-builder --user --force-clean --disable-rofiles-fuse \
+            --install-deps-from=flathub \
+            --default-branch=stable \
+            --repo=repo build-dir "$MANIFEST"
+
+      - name: Create bundle
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          VERSION="${TAG#v}"
+          mkdir -p dist
+          flatpak build-bundle \
+            --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
+            repo "dist/mtproxy-checker_${VERSION}_linux_${{ matrix.arch }}.flatpak" \
+            "$APP_ID" stable
+          ls -la dist/
+
+      - name: Verify bundle (metainfo, icon, version)
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          VERSION="${TAG#v}"
+          flatpak install --user -y --noninteractive dist/*.flatpak
+          flatpak info --user "$APP_ID"
+
+          LOC="$(flatpak info --user --show-location "$APP_ID")"
+          MI="$LOC/files/share/metainfo/${APP_ID}.metainfo.xml"
+          test -f "$MI" || { echo "::error::metainfo is missing in the bundle"; exit 1; }
+          grep -q "version=\"${VERSION}\"" "$MI" || { echo "::error::wrong release version in metainfo"; exit 1; }
+          ls "$LOC/files/share/icons/hicolor/256x256/apps/${APP_ID}.png"
+          flatpak info --user "$APP_ID" | grep -E '^ *Branch: *stable$'
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-flatpak-${{ matrix.arch }}
+          path: dist/*.flatpak
+          if-no-files-found: error
+          retention-days: 1
+
   release:
     name: Create release
-    needs: [build, source]
+    needs: [build, source, flatpak]
     runs-on: ubuntu-latest
     steps:
       - name: Download all artifacts
@@ -246,8 +315,6 @@ jobs:
 
             binary "mtproxy-checker"
 
-            # The binary is not signed or notarized: remove the quarantine flag
-            # so that Gatekeeper doesn't block it.
             postflight do
               system_command "/usr/bin/xattr",
                              args: ["-dr", "com.apple.quarantine", "#{staged_path}/mtproxy-checker"]

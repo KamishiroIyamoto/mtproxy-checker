@@ -5,3 +5,7 @@ mtproxy-checker
 *.log
 /.idea
 dist/
+packaging/flatpak/*.tar.gz
+.flatpak-builder/
+build-dir/
+repo/

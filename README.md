@@ -1,5 +1,5 @@
 <div align="center" style="margin-bottom: 15px;">
-  <img src="./assets/icon-256.png" width="618" height="auto">
+  <img src="./assets/icon-256.png" width="256" height="auto">
 </div>
 
 # MTProxy Checker
