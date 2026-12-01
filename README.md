@@ -1,8 +1,8 @@
 <div align="center" style="margin-bottom: 15px;">
-  <img src="./assets/mtproxy-checker-logo.png" width="618" height="auto">
+  <img src="./assets/icon-256.png" width="618" height="auto">
 </div>
 
-# mtproxy-checker
+# MTProxy Checker
 
 A small Go utility that checks which MTProto proxies in a list actually work. It performs a real MTProto handshake (`help.getNearestDC`) through each proxy using [gotd/td](https://github.com/gotd/td), so a proxy is reported as working only if it can relay a real Telegram request.
 
@@ -141,7 +141,7 @@ sudo flatpak install ./mtproxy-checker_X.Y.Z_linux_amd64.flatpak
 Run it with:
 
 ```bash
-flatpak run com.KamishiroIyamoto.mtproxy-checker
+flatpak run io.github.KamishiroIyamoto.mtproxy-checker
 ```
 
 #### Termux (Android)
@@ -232,7 +232,7 @@ MTPROXY_CHECKER_EMOJI=0|1   force plain-text (0) or emoji (1) output
 
 ## Updating
 
-mtproxy-checker checks GitHub for a newer release. If one exists, you'll see a message at the end of the run:
+MTProxy Checker checks GitHub for a newer release. If one exists, you'll see a message at the end of the run:
 
 ```text
 💡 A new version is available: 1.2.3 (you have 1.2.2). Run `mtproxy-checker --update` to update.
@@ -261,19 +261,10 @@ Run `mtproxy-checker --update` to update. What it does depends on how the progra
 
 Messages and progress go to `stderr`; `stdout` contains **only** the proxy URLs.
 
-```text
-📥 Downloading a fresh proxy list...
-📋 Got 389 proxies to check (skipped 11 duplicates)
-🔎 Checking them now - this usually takes under a minute. Press Ctrl+C to stop early.
-⠼ Reachable: 312/389 (98 open) | Handshake: 71/98 | Working: 12 | 9s
-🎉 Done in 17.4s: 15 working proxies out of 389!
-⚡ Fastest one answered in 182ms
-💾 Saved to /home/user/Downloads/working_proxies.txt
+<div align="center" style="margin-bottom: 15px;">
+  <img src="./assets/screenshot.png" width="618" height="auto">
+</div>
 
-✅ Working proxies, fastest first:
-https://t.me/proxy?server=...&port=...&secret=...
-...
-```
 
 Save only the list to a file:
 
@@ -320,7 +311,7 @@ Then remove the program the same way you installed it:
 | `.rpm` (openSUSE) | `sudo zypper remove mtproxy-checker` |
 | `.pkg.tar.zst` | `sudo pacman -R mtproxy-checker` |
 | `.ipk` | `opkg remove mtproxy-checker` |
-| Flatpak | `flatpak uninstall com.KamishiroIyamoto.mtproxy-checker` |
+| Flatpak | `flatpak uninstall io.github.KamishiroIyamoto.mtproxy-checker` |
 | Termux package | `apt remove mtproxy-checker` |
 | Archive in Termux | `rm "$PREFIX/bin/mtproxy-checker"` |
 | MSIX | `Get-AppxPackage *mtproxy-checker* \| Remove-AppxPackage` |

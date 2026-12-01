@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="console-application">
+  <id>io.github.KamishiroIyamoto.mtproxy-checker</id>
+
+  <name>MTProxy Checker</name>
+  <summary>Check which MTProto proxies work</summary>
+
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+
+  <developer id="io.github.KamishiroIyamoto">
+    <name>KamishiroIyamoto</name>
+  </developer>
+
+  <icon type="stock">io.github.KamishiroIyamoto.mtproxy-checker</icon>
+
+  <provides>
+    <binary>mtproxy-checker</binary>
+  </provides>
+
+  <url type="homepage">https://github.com/KamishiroIyamoto/mtproxy-checker</url>
+  <url type="bugtracker">https://github.com/KamishiroIyamoto/mtproxy-checker/issues</url>
+  <url type="vcs-browser">https://github.com/KamishiroIyamoto/mtproxy-checker</url>
+  <url type="contribute">https://github.com/KamishiroIyamoto/mtproxy-checker</url>
+
+  <description>
+    <p>A small utility that checks which MTProto proxies work.</p>
+    <p>It performs a real MTProto handshake (help.getNearestDC) through each proxy using the gotd/td library, so a proxy is reported as working only if it can relay a real Telegram request.</p>
+  </description>
+
+  <screenshots>
+    <screenshot type="default">
+      <image>https://raw.githubusercontent.com/KamishiroIyamoto/mtproxy-checker/main/assets/screenshot.png</image>
+      <caption>Checking a list of MTProto proxies</caption>
+    </screenshot>
+  </screenshots>
+
+  <categories>
+    <category>Utility</category>
+    <category>Network</category>
+  </categories>
+
+  <keywords>
+    <keyword>mtproto</keyword>
+    <keyword>proxy</keyword>
+    <keyword>checker</keyword>
+    <keyword>telegram</keyword>
+  </keywords>
+
+  <content_rating type="oars-1.1"/>
+
+  <releases>
+    <release version="${VERSION}" date="${DATE}">
+      <url type="details">${RELEASE_URL}</url>
+    </release>
+  </releases>
+</component>

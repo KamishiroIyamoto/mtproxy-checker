@@ -34,7 +34,7 @@ jobs:
       - name: Set up Flatpak
         run: |
           sudo apt-get update
-          sudo apt-get install -y flatpak flatpak-builder
+          sudo apt-get install -y flatpak flatpak-builder gettext-base
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           sudo flatpak install --system -y --noninteractive flathub \
@@ -105,9 +105,74 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  source:
+    name: Vendored source tarball (Flathub)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gettext-base appstream
+
+      - name: Build vendored tarball
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          VERSION="${TAG#v}"
+          NAME="mtproxy-checker-${VERSION}"
+          COMMIT="$(git rev-parse HEAD)"
+          EPOCH="$(git log -1 --format=%ct)"
+          SRC="$RUNNER_TEMP/$NAME"
+
+          mkdir -p dist "$SRC"
+          git archive --format=tar HEAD | tar -x -C "$SRC"
+
+          cd "$SRC"
+          go mod vendor
+
+          echo "$VERSION" > VERSION
+          echo "$COMMIT" > COMMIT
+          date -u -d "@$EPOCH" +%Y-%m-%dT%H:%M:%SZ > DATE
+
+          VERSION="$VERSION" \
+          DATE="$(date -u -d "@$EPOCH" +%Y-%m-%d)" \
+          RELEASE_URL="https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}" \
+            sh scripts/flatpak-assets.sh flatpak
+
+          cat flatpak/share/metainfo/*.metainfo.xml
+          appstreamcli validate --no-net --explain flatpak/share/metainfo/*.metainfo.xml
+
+          cd "$RUNNER_TEMP"
+          tar --sort=name --mtime="@${EPOCH}" --owner=0 --group=0 --numeric-owner \
+              --format=gnu -cf - "$NAME" \
+            | gzip -n -9 > "$GITHUB_WORKSPACE/dist/${NAME}-vendored.tar.gz"
+
+          cd "$GITHUB_WORKSPACE"
+          ls -la dist/
+          sha256sum dist/*-vendored.tar.gz
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-source
+          path: dist/*-vendored.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
   release:
     name: Create release
-    needs: build
+    needs: [build, source]
     runs-on: ubuntu-latest
     steps:
       - name: Download all artifacts

@@ -4,6 +4,16 @@ project_name: mtproxy-checker
 before:
   hooks:
     - go mod tidy
+    - cmd: sh scripts/flatpak-assets.sh dist/flatpak/mtproxy-checker/x86_64
+      env:
+        - VERSION={{ .Version }}
+        - DATE={{ .Now.Format "2006-01-02" }}
+        - RELEASE_URL={{ .ReleaseURL }}
+    - cmd: sh scripts/flatpak-assets.sh dist/flatpak/mtproxy-checker/aarch64
+      env:
+        - VERSION={{ .Version }}
+        - DATE={{ .Now.Format "2006-01-02" }}
+        - RELEASE_URL={{ .ReleaseURL }}
 
 builds:
   - id: mtproxy-checker
@@ -96,16 +106,12 @@ flatpak:
   - id: mtproxy-checker
     ids:
       - mtproxy-checker
-    app_id: com.KamishiroIyamoto.mtproxy-checker
+    app_id: io.github.KamishiroIyamoto.mtproxy-checker
     runtime: org.freedesktop.Platform
     runtime_version: "26.08"
     sdk: org.freedesktop.Sdk
     finish_args:
       - --share=network
-      - --share=ipc
-      - --socket=x11
-      - --socket=wayland
-      - --filesystem=home
       - --filesystem=xdg-download
 
 changelog:
