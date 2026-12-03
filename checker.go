@@ -19,7 +19,6 @@ type stats struct {
 	tcpDone     atomic.Int64
 	tcpAlive    atomic.Int64
 	mtDone      atomic.Int64
-	roundsOK    atomic.Int64
 	working     atomic.Int64
 }
 
@@ -67,13 +66,8 @@ func check(ctx context.Context, entries []proxyEntry, st *stats) <-chan checkRes
 		close(alive)
 	}()
 
-	workers := deepWorkers
-	if st.lightweight {
-		workers = mtprotoWorkers
-	}
-
 	var mtWG sync.WaitGroup
-	for range workers {
+	for range mtprotoWorkers {
 		mtWG.Go(func() {
 			for e := range alive {
 				var (

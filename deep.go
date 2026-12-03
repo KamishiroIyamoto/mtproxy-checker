@@ -28,14 +28,12 @@ func checkDeep(ctx context.Context, e proxyEntry, st *stats) (time.Duration, boo
 
 			rtts = append(rtts, r...)
 		}
-
-		st.roundsOK.Add(1)
 	}
 	return median(rtts), true
 }
 
 func deepRound(parent context.Context, e proxyEntry, roundDeepDC int) ([]time.Duration, error) {
-	ctx, cancel := context.WithTimeout(parent, deepRoundTimeout)
+	ctx, cancel := context.WithTimeout(parent, mtprotoTimeout)
 	defer cancel()
 
 	base, err := dcs.MTProxy(e.addr, e.secret, dcs.MTProxyOptions{})

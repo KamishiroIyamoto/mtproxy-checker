@@ -27,7 +27,7 @@ Grab the latest version from the [**Releases**](https://github.com/KamishiroIyam
 
 In the commands below, replace `X.Y.Z` with the version number (without the leading `v`) and pick `amd64` (Intel/AMD) or `arm64` (ARM) to match your machine.
 
-Each release ships one checksum file per architecture: `checksums_amd64.txt` and `checksums_arm64.txt`. To verify downloaded files (optional but recommended), put the files and the checksum file in one folder and run:
+Each release ships one checksum file per architecture: `checksums_amd64.txt` and `checksums_arm64.txt`. To verify downloaded files, put the files and the checksum file in one folder and run:
 
 ```bash
 sha256sum -c checksums_amd64.txt --ignore-missing
@@ -166,7 +166,9 @@ You have two options: a plain `.zip` archive (works everywhere) or an MSIX packa
 
 #### ZIP archive (recommended)
 
-Download the `.zip` for your architecture (`windows_amd64` for most PCs, `windows_arm64` for ARM devices). The simplest setup is a small PowerShell snippet:
+Download the `.zip` for your architecture (`windows_amd64` for most PCs, `windows_arm64` for ARM devices). Move the `mtproxy-checker.exe` file to any convenient location and run it as a regular program.
+
+Or run a small code snippet in PowerShell:
 
 ```powershell
 # 1. Create a folder for your binaries (one-time)
