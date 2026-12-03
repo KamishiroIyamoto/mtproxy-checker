@@ -17,6 +17,14 @@ const (
 	mtprotoTimeout  = 10 * time.Second
 	mtprotoAttempts = 1
 
+	deepWorkers      = 96
+	deepRounds       = 3
+	deepRoundTimeout = 20 * time.Second
+	deepRoundPause   = 2 * time.Second
+	deepPings        = 3
+	deepPingInterval = 500 * time.Millisecond
+	deepNumberOfDC   = 5
+
 	packageName  = "mtproxy-checker"
 	repoSlug     = "KamishiroIyamoto/" + packageName
 	releasesPage = "https://github.com/" + repoSlug + "/releases"

@@ -4,7 +4,7 @@
 
 # MTProxy Checker
 
-A small Go utility that checks which MTProto proxies in a list actually work. It performs a real MTProto handshake (`help.getNearestDC`) through each proxy using [gotd/td](https://github.com/gotd/td), so a proxy is reported as working only if it can relay a real Telegram request.
+A small Go utility that checks which MTProto proxies in a list actually work. It performs a real MTProto handshake through each proxy using [gotd/td](https://github.com/gotd/td), so a proxy is reported as working only if it can relay a real Telegram request.
 
 ---
 
@@ -205,7 +205,7 @@ What happens:
 1. In the background, the program checks whether a newer version exists.
 2. It downloads a fresh proxy list from [SoliSpirit/mtproto](https://github.com/SoliSpirit/mtproto) into your **Downloads** folder as `all_proxies.txt`. If the download fails but a previous copy exists, that copy is used and you're told how old it is.
 3. Duplicates are removed.
-4. Every proxy gets a quick TCP check; reachable ones are immediately passed on to the full MTProto check, so both stages run concurrently.
+4. Every proxy gets a quick TCP check; reachable ones are immediately passed on to the full MTProto check across all data centers, so both stages run concurrently.
 5. Working proxies are sorted by latency and written to `working_proxies.txt` in the same folder.
 6. The sorted list is printed to `stdout`.
 7. If a newer version was found, a notice is printed at the very end.
@@ -215,12 +215,13 @@ Press **Ctrl+C** at any time to stop - proxies confirmed so far are still saved.
 Options:
 
 ```
-mtproxy-checker --update   # update to the latest version
-mtproxy-checker --clean    # delete the downloaded and generated proxy lists
-mtproxy-checker --help     # show help, including where the files are stored
+mtproxy-checker --lightweight  # less stringent check with a single round of verification using the `help.getNearestDC` query
+mtproxy-checker --update       # update to the latest version
+mtproxy-checker --clean        # delete the downloaded and generated proxy lists
+mtproxy-checker --help         # show help, including where the files are stored
 ```
 
-Single-dash forms (`-update`, `-clean`) work too.
+Single-dash forms (`-lightweight`, `-update`, `-clean`) work too.
 
 Environment:
 
@@ -319,18 +320,6 @@ Then remove the program the same way you installed it:
 Packages downloaded by `--update` stay in your Downloads folder (for example `mtproxy-checker_X.Y.Z_linux_amd64.deb`); delete them manually if you don't need them.
 
 If you added a custom `PATH` entry just for `mtproxy-checker` (for example `%USERPROFILE%\bin` on Windows), remove it manually via your system settings.
-
----
-
-## How it works
-
-1. **Parsing.** `server`, `port`, and `secret` are extracted from each `t.me/proxy` URL (hex, base64url, and base64 secrets are supported). Entries with the same `host:port` and secret are checked once.
-2. **Stage 1 - TCP.** A plain TCP connect with a short timeout. Closed ports fail instantly, dead hosts within `tcpTimeout`. Most of a typical list is filtered out here, cheaply.
-3. **Stage 2 - MTProto.** For each reachable proxy, an MTProxy resolver is built via `dcs.MTProxy`, and `gotd/td` connects with the public test credentials (`telegram.TestAppID` / `telegram.TestAppHash`) and calls `help.getNearestDC`. This method does **not** require authorization, but it does require a fully working MTProto tunnel.
-4. **Fail-fast.** gotd normally reconnects with backoff after a failure, which would burn the whole timeout on a broken proxy. A thin resolver wrapper counts connection attempts and aborts the check as soon as a reconnect is attempted.
-5. **Ranking.** Time to a successful `help.getNearestDC` is recorded, and results are sorted fastest first.
-
-Any failure - timeout, invalid secret, connection refused, RPC error - counts as "not working".
 
 ---
 

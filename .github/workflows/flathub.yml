@@ -1,0 +1,190 @@
+name: flathub
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag (e.g. v2.0.5)
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (e.g. v2.0.5)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flathub
+  cancel-in-progress: false
+
+env:
+  APP_ID: io.github.KamishiroIyamoto.mtproxy-checker
+  FORK: KamishiroIyamoto/flathub
+
+jobs:
+  flathub:
+    name: Open or update Flathub PR
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Download vendored tarball from the release
+        env:
+          TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION="${TAG#v}"
+          mkdir -p src
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --pattern "mtproxy-checker-${VERSION}-vendored.tar.gz" --dir src
+          ls -la src/
+
+      - name: Generate Flathub manifest
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          VERSION="${TAG#v}"
+          FILE="mtproxy-checker-${VERSION}-vendored.tar.gz"
+          URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${FILE}"
+          SHA="$(sha256sum "src/${FILE}" | cut -d' ' -f1)"
+          TEMPLATE="packaging/flatpak/${APP_ID}.yml"
+
+          grep -q '# BEGIN SOURCES' "$TEMPLATE" && grep -q '# END SOURCES' "$TEMPLATE" || {
+            echo "::error::$TEMPLATE has no BEGIN/END SOURCES markers"; exit 1; }
+
+          mkdir -p out
+          awk -v url="$URL" -v sha="$SHA" '
+            /# BEGIN SOURCES/ {
+              print "      - type: archive"
+              print "        url: " url
+              print "        sha256: " sha
+              skip = 1; next
+            }
+            /# END SOURCES/ { skip = 0; next }
+            !skip { print }
+          ' "$TEMPLATE" > "out/${APP_ID}.yml"
+
+          grep -q "url: ${URL}" "out/${APP_ID}.yml"
+          grep -q "sha256: ${SHA}" "out/${APP_ID}.yml"
+          if grep -q 'path: mtproxy-checker-vendored' "out/${APP_ID}.yml"; then
+            echo "::error::local source leaked into the Flathub manifest"; exit 1
+          fi
+          cat "out/${APP_ID}.yml"
+
+      - name: Lint manifest (flatpak-builder-lint)
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y flatpak
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive flathub org.flatpak.Builder
+          flatpak run --command=flatpak-builder-lint org.flatpak.Builder manifest "out/${APP_ID}.yml"
+
+      - name: Open or update PR
+        env:
+          TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ secrets.FLATHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GH_TOKEN}" ]; then
+            echo "::error::Secret FLATHUB_TOKEN is not set"
+            exit 1
+          fi
+
+          VERSION="${TAG#v}"
+          MANIFEST="$GITHUB_WORKSPACE/out/${APP_ID}.yml"
+          OWNER="${FORK%%/*}"
+          RELEASE_URL="https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}"
+
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if gh api "repos/flathub/${APP_ID}" --silent 2>/dev/null; then
+            echo "flathub/${APP_ID} exists - update mode"
+            git clone "https://x-access-token:${GH_TOKEN}@github.com/flathub/${APP_ID}.git" app
+            cd app
+            BASE="$(git symbolic-ref --short HEAD)"
+            BRANCH="update-${VERSION}"
+
+            git checkout -B "$BRANCH"
+            cp "$MANIFEST" "${APP_ID}.yml"
+            git add "${APP_ID}.yml"
+            if git diff --cached --quiet; then
+              echo "Manifest on ${BASE} is already up to date"
+              exit 0
+            fi
+            git commit -m "Update to ${VERSION}"
+            git push --force origin "$BRANCH"
+
+            for n in $(gh pr list --repo "flathub/${APP_ID}" --state open --author "@me" \
+                --json number,headRefName \
+                -q ".[] | select(.headRefName | startswith(\"update-\")) | select(.headRefName != \"${BRANCH}\") | .number"); do
+              gh pr close "$n" --repo "flathub/${APP_ID}" --delete-branch \
+                --comment "Superseded by ${VERSION}"
+            done
+
+            if [ -z "$(gh pr list --repo "flathub/${APP_ID}" --state open --head "$BRANCH" --json number -q '.[].number')" ]; then
+              gh pr create --repo "flathub/${APP_ID}" --base "$BASE" --head "$BRANCH" \
+                --title "Update to ${VERSION}" \
+                --body "Automated update from ${RELEASE_URL}"
+            else
+              echo "PR for ${BRANCH} is already open - branch updated"
+            fi
+            exit 0
+          fi
+
+          echo "flathub/${APP_ID} does not exist yet - submission mode"
+          BRANCH="add-${APP_ID}"
+
+          STATE="$(gh pr list --repo flathub/flathub --state all --author "$OWNER" \
+                   --head "$BRANCH" --json state -q '.[0].state // ""')"
+          case "$STATE" in
+            MERGED)
+              echo "::notice::Submission is merged, waiting for flathub/${APP_ID} to be created. Accept the invitation; the next release will use update mode."
+              exit 0 ;;
+            CLOSED)
+              echo "::warning::Submission PR was closed without merge - not reopening automatically."
+              exit 0 ;;
+          esac
+
+          git clone --single-branch --branch new-pr https://github.com/flathub/flathub.git sub
+          cd sub
+          git checkout -b "$BRANCH"
+          cp "$MANIFEST" "${APP_ID}.yml"
+          git add "${APP_ID}.yml"
+          git commit -m "Add ${APP_ID}"
+          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${FORK}.git" "HEAD:refs/heads/${BRANCH}"
+
+          if [ "$STATE" = "OPEN" ]; then
+            echo "Submission PR is already open - updated to ${VERSION}"
+            exit 0
+          fi
+
+          BODY="$RUNNER_TEMP/body.md"
+          cat > "$BODY" <<EOF
+          MTProxy Checker is a command-line utility that checks which MTProto proxies work by performing a real MTProto handshake through each of them.
+
+          Upstream: https://github.com/${GITHUB_REPOSITORY}
+          Release: ${RELEASE_URL}
+
+          Permissions:
+          - \`--share=network\`: required to connect to the proxies being checked.
+          - \`--filesystem=xdg-download\`: read proxy lists and write results in the Downloads folder.
+
+          The source is a release tarball with vendored Go modules, so the build runs fully offline. This PR is updated automatically by the upstream release workflow.
+
+          EOF
+          for f in .github/pull_request_template.md .github/PULL_REQUEST_TEMPLATE.md; do
+            if [ -f "$f" ]; then cat "$f" >> "$BODY"; break; fi
+          done
+
+          gh pr create --repo flathub/flathub --base new-pr --head "${OWNER}:${BRANCH}" \
+            --title "Add ${APP_ID}" --body-file "$BODY"

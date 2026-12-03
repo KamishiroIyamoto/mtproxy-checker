@@ -20,6 +20,7 @@ var version = "dev"
 
 func main() {
 	flag.Usage = usage
+	lightweight := flag.Bool("lightweight", false, "less stringent check")
 	cleanOnly := flag.Bool("clean", false, "delete the saved proxy lists")
 	updateOnly := flag.Bool("update", false, "update to the latest version")
 	flag.Parse()
@@ -36,7 +37,7 @@ func main() {
 	case *cleanOnly:
 		err = cleanDataFiles()
 	default:
-		err = run()
+		err = run(*lightweight)
 	}
 
 	switch {
@@ -52,18 +53,20 @@ func main() {
 
 func usage() {
 	w := flag.CommandLine.Output()
-	_, _ = fmt.Fprintf(w, `Usage: mtproxy-checker [--update] [--clean]
+	_, _ = fmt.Fprintf(w, `Usage: mtproxy-checker [--lightweight] [--update] [--clean]
 
 Downloads a fresh MTProto proxy list, checks every proxy and prints
 the working ones, fastest first.
 
 Options:
-  --update    update to the latest version. Binaries downloaded as an archive
-              update themselves; for packages (deb, rpm, apk, ...) the new
-              package is downloaded and the install command is printed;
-              for Homebrew the brew command is printed
-  --clean     delete %s and %s, then exit
-  -h, --help  show this help
+	--lightweight less stringent check with a single round of verification
+				  using the help.getNearestDC query
+	--update      update to the latest version. Binaries downloaded as an archive
+				  update themselves; for packages (deb, rpm, apk, ...) the new
+				  package is downloaded and the install command is printed;
+				  for Homebrew the brew command is printed
+	--clean       delete %s and %s, then exit
+	-h, --help    show this help
 
 Files are kept in: %s
 
@@ -72,7 +75,7 @@ Environment:
 `, inputFileName, outputFileName, storageDir())
 }
 
-func run() error {
+func run(lightweight bool) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go func() { <-ctx.Done(); stop() }()
@@ -113,9 +116,14 @@ func run() error {
 		msg += fmt.Sprintf(" (skipped %s)", count(dupes, "duplicate", "duplicates"))
 	}
 	ui.say(ui.icons.List, "%s", msg)
-	ui.say(ui.icons.Check, "Checking them now - this usually takes under a minute. Press Ctrl+C to stop early.")
 
-	st := &stats{total: int64(len(entries))}
+	if lightweight {
+		ui.say(ui.icons.Check, "Checking them now - this usually takes under a minute. Press Ctrl+C to stop early.")
+	} else {
+		ui.say(ui.icons.Check, "Deep check: every proxy must pass %d rounds in a row - this takes a few minutes. Press Ctrl+C to stop early.", deepRounds)
+	}
+
+	st := &stats{total: int64(len(entries)), lightweight: lightweight}
 	start := time.Now()
 	done := make(chan struct{})
 	var progressWG sync.WaitGroup
@@ -159,7 +167,13 @@ func run() error {
 	} else {
 		ui.say(ui.icons.Party, "Done in %s: %s out of %d!", elapsed, found, len(entries))
 	}
-	ui.say(ui.icons.Fast, "Fastest one answered in %s", working[0].latency.Round(time.Millisecond))
+
+	if lightweight {
+		ui.say(ui.icons.Fast, "Fastest one answered in %s", working[0].latency.Round(time.Millisecond))
+	} else {
+		ui.say(ui.icons.Fast, "Fastest one: median ping %s", working[0].latency.Round(time.Millisecond))
+	}
+
 	ui.say(ui.icons.Save, "Saved to %s", outputFile)
 	fmt.Fprintln(os.Stderr)
 	ui.say(ui.icons.OK, "Working proxies, fastest first:")

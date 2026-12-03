@@ -23,10 +23,14 @@ func renderProgress(st *stats, start time.Time, done <-chan struct{}) {
 			return
 		case <-ticker.C:
 			alive := st.tcpAlive.Load()
-			line.set(fmt.Sprintf("%c Reachable: %d/%d (%d open) | Handshake: %d/%d | Working: %d | %s",
+			stage := fmt.Sprintf("Deep %dx", deepRounds)
+			if st.lightweight {
+				stage = "Handshake"
+			}
+			line.set(fmt.Sprintf("%c Reachable: %d/%d (%d open) | %s: %d/%d | Working: %d | %s",
 				frames[i%len(frames)],
 				st.tcpDone.Load(), st.total, alive,
-				st.mtDone.Load(), alive,
+				stage, st.mtDone.Load(), alive,
 				st.working.Load(),
 				time.Since(start).Truncate(time.Second)))
 		}

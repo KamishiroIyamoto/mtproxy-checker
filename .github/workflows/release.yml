@@ -333,3 +333,12 @@ jobs:
           fi
           git commit -m "mtproxy-checker ${VERSION}"
           git push origin "HEAD:${BRANCH}"
+
+  flathub:
+    name: Update Flathub
+    needs: release
+    if: ${{ !contains(github.ref_name, '-') }}
+    uses: ./.github/workflows/flathub.yml
+    with:
+      tag: ${{ github.ref_name }}
+    secrets: inherit

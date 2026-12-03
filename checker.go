@@ -14,11 +14,13 @@ import (
 )
 
 type stats struct {
-	total    int64
-	tcpDone  atomic.Int64
-	tcpAlive atomic.Int64
-	mtDone   atomic.Int64
-	working  atomic.Int64
+	total       int64
+	lightweight bool
+	tcpDone     atomic.Int64
+	tcpAlive    atomic.Int64
+	mtDone      atomic.Int64
+	roundsOK    atomic.Int64
+	working     atomic.Int64
 }
 
 type checkResult struct {
@@ -65,11 +67,24 @@ func check(ctx context.Context, entries []proxyEntry, st *stats) <-chan checkRes
 		close(alive)
 	}()
 
+	workers := deepWorkers
+	if st.lightweight {
+		workers = mtprotoWorkers
+	}
+
 	var mtWG sync.WaitGroup
-	for range mtprotoWorkers {
+	for range workers {
 		mtWG.Go(func() {
 			for e := range alive {
-				latency, ok := checkMTProto(ctx, e)
+				var (
+					latency time.Duration
+					ok      bool
+				)
+				if st.lightweight {
+					latency, ok = checkMTProto(ctx, e)
+				} else {
+					latency, ok = checkDeep(ctx, e, st)
+				}
 				st.mtDone.Add(1)
 				if ok {
 					st.working.Add(1)
