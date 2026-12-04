@@ -43,7 +43,7 @@ func deepRound(parent context.Context, e proxyEntry, roundDeepDC int) ([]time.Du
 
 	client := telegram.NewClient(telegram.TestAppID, telegram.TestAppHash, telegram.Options{
 		DC:        roundDeepDC,
-		Resolver:  &failFastResolver{Resolver: base, cancel: cancel, limit: 1},
+		Resolver:  &failFastResolver{Resolver: base, cancel: cancel, limit: mtprotoAttempts},
 		NoUpdates: true,
 	})
 

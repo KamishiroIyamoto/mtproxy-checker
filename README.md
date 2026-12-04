@@ -202,16 +202,6 @@ The package is not signed, so Windows may refuse to install it unless you enable
 mtproxy-checker
 ```
 
-What happens:
-
-1. In the background, the program checks whether a newer version exists.
-2. It downloads a fresh proxy list from [SoliSpirit/mtproto](https://github.com/SoliSpirit/mtproto) into your **Downloads** folder as `all_proxies.txt`. If the download fails but a previous copy exists, that copy is used and you're told how old it is.
-3. Duplicates are removed.
-4. Every proxy gets a quick TCP check; reachable ones are immediately passed on to the full MTProto check across all data centers, so both stages run concurrently.
-5. Working proxies are sorted by latency and written to `working_proxies.txt` in the same folder.
-6. The sorted list is printed to `stdout`.
-7. If a newer version was found, a notice is printed at the very end.
-
 Press **Ctrl+C** at any time to stop - proxies confirmed so far are still saved. Press it a second time to quit immediately.
 
 Options:
@@ -225,11 +215,39 @@ mtproxy-checker --help         # show help, including where the files are stored
 
 Single-dash forms (`-lightweight`, `-update`, `-clean`) work too.
 
+Save only the list to a file:
+
+```bash
+mtproxy-checker > working.txt
+```
+
+Hide all messages and progress:
+
+```bash
+mtproxy-checker 2>/dev/null
+```
+
 Environment:
 
 ```
 MTPROXY_CHECKER_EMOJI=0|1   force plain-text (0) or emoji (1) output
 ```
+
+Messages and progress go to `stderr`; `stdout` contains **only** the proxy URLs.
+
+<div align="center" style="margin-bottom: 15px;">
+  <img src="./assets/screenshot.png" width="720" height="auto">
+</div>
+
+What happens:
+
+1. In the background, the program checks whether a newer version exists.
+2. It downloads a fresh proxy list from [SoliSpirit/mtproto](https://github.com/SoliSpirit/mtproto) into your **Downloads** folder as `all_proxies.txt`. If the download fails but a previous copy exists, that copy is used and you're told how old it is.
+3. Duplicates are removed.
+4. Every proxy gets a quick TCP check; reachable ones are immediately passed on to the full MTProto check across all data centers, so both stages run concurrently.
+5. Working proxies are sorted by latency and written to `working_proxies.txt` in the same folder.
+6. The sorted list is printed to `stdout`.
+7. If a newer version was found, a notice is printed at the very end.
 
 ---
 
@@ -257,29 +275,6 @@ Run `mtproxy-checker --update` to update. What it does depends on how the progra
 | MSIX | Same. Run the printed command in PowerShell | `Add-AppxPackage -Path <path> -ForceApplicationShutdown` |
 
 `<path>` is the full path of the downloaded file, which the program prints for you. If anything goes wrong (for example, no suitable package is found in the release), the program prints an error and a link to the [Releases](https://github.com/KamishiroIyamoto/mtproxy-checker/releases) page, so you can download the update manually.
-
----
-
-## Output
-
-Messages and progress go to `stderr`; `stdout` contains **only** the proxy URLs.
-
-<div align="center" style="margin-bottom: 15px;">
-  <img src="./assets/screenshot.png" width="618" height="auto">
-</div>
-
-
-Save only the list to a file:
-
-```bash
-mtproxy-checker > working.txt
-```
-
-Hide all messages and progress:
-
-```bash
-mtproxy-checker 2>/dev/null
-```
 
 ---
 
