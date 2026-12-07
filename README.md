@@ -4,6 +4,12 @@
 
 # MTProxy Checker
 
+[![Clones](https://img.shields.io/badge/dynamic/json?url=https://raw.githubusercontent.com/KamishiroIyamoto/mtproxy-checker/badges/clones.json&query=$.total_short&label=Clones&logo=github&logoColor=white)](https://github.com/KamishiroIyamoto/mtproxy-checker)
+[![Views](https://img.shields.io/badge/dynamic/json?url=https://raw.githubusercontent.com/KamishiroIyamoto/mtproxy-checker/badges/views.json&query=$.total_short&label=Views&logo=github&logoColor=white)](https://github.com/KamishiroIyamoto/mtproxy-checker)
+[![Build Status](https://img.shields.io/github/actions/workflow/status/KamishiroIyamoto/mtproxy-checker/release.yml?label=build&logo=github&logoColor=white&color=blue)](https://github.com/KamishiroIyamoto/mtproxy-checker/actions/workflows/release.yml)
+[![Latest Release](https://img.shields.io/github/v/release/KamishiroIyamoto/mtproxy-checker?logo=github&logoColor=white&color=blue&label=Release)](https://github.com/KamishiroIyamoto/mtproxy-checker/releases)
+[![License](https://img.shields.io/github/license/KamishiroIyamoto/mtproxy-checker?logo=github&logoColor=white&color=blue&label=License)](https://github.com/KamishiroIyamoto/mtproxy-checker/blob/main/LICENSE)
+
 A small Go utility that checks which MTProto proxies in a list actually work. It performs a real MTProto handshake through each proxy using [gotd/td](https://github.com/gotd/td), so a proxy is reported as working only if it can relay a real Telegram request.
 
 ---

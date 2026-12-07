@@ -1,0 +1,19 @@
+name: Clonometer
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  clonometer:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run clonometer
+        uses: oficiallyAkshay/clonometer@v1.2.0
+        with:
+          token: ${{ secrets.TRAFFIC_TOKEN }}
+          metrics: 'clones,views'
