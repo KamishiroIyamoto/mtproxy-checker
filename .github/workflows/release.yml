@@ -56,6 +56,72 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           MATRIX_ARCH: ${{ matrix.arch }}
 
+      - name: Install appimagetool
+        if: matrix.runner == 'ubuntu-latest' || matrix.runner == 'ubuntu-24.04-arm'
+        run: |
+          set -euo pipefail
+          ARCH="${{ matrix.arch }}"
+          if [ "$ARCH" = "amd64" ]; then
+            TOOL_ARCH="x86_64"
+          else
+            TOOL_ARCH="aarch64"
+          fi
+          URL="https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-${TOOL_ARCH}.AppImage"
+          curl -fsSL "$URL" -o appimagetool.AppImage
+          chmod +x appimagetool.AppImage
+          ./appimagetool.AppImage --appimage-extract > /dev/null
+          echo "APPIMAGETOOL_BIN=$PWD/squashfs-root/AppRun" >> $GITHUB_ENV
+
+      - name: Build AppImage
+        if: matrix.runner == 'ubuntu-latest' || matrix.runner == 'ubuntu-24.04-arm'
+        run: |
+          set -euo pipefail
+          APP_NAME="mtproxy-checker"
+          VERSION="${{ github.ref_name }}"
+          VERSION="${VERSION#v}"
+          ARCH="${{ matrix.arch }}"
+
+          BIN=$(find dist -type f -path "*linux_${ARCH}*" -name "$APP_NAME" -executable | head -n1)
+          if [ -z "$BIN" ]; then
+            echo "::error::Linux binary for $ARCH not found in dist/"
+            exit 1
+          fi
+
+          APPDIR="$RUNNER_TEMP/${APP_NAME}.AppDir"
+          mkdir -p "$APPDIR/usr/bin"
+          cp "$BIN" "$APPDIR/usr/bin/$APP_NAME"
+          chmod +x "$APPDIR/usr/bin/$APP_NAME"
+
+          cat > "$APPDIR/AppRun" <<'EOF'
+          #!/bin/sh
+          HERE=$(dirname "$(readlink -f "$0")")
+          exec "$HERE/usr/bin/mtproxy-checker" "$@"
+          EOF
+          chmod +x "$APPDIR/AppRun"
+
+          cat > "$APPDIR/$APP_NAME.desktop" <<EOF
+          [Desktop Entry]
+          Version=1.5
+          Type=Application
+          Name=MTProxy Checker
+          GenericName=MTProto Proxy Checker
+          Comment=A small Go utility that checks which MTProto proxies in a list actually work
+          Keywords=mtproto;proxy;telegram;checker;network;
+          Exec=$APP_NAME
+          Icon=$APP_NAME
+          Terminal=true
+          Categories=ConsoleOnly;Network;Utility;
+          StartupNotify=false
+          X-AppImage-Name=$APP_NAME
+          X-AppImage-Version=$VERSION
+          X-AppImage-Arch=$ARCH
+          EOF
+
+          cp assets/icon-256.png "$APPDIR/$APP_NAME.png"
+
+          "$APPIMAGETOOL_BIN" --no-appstream "$APPDIR" \
+            "dist/${APP_NAME}_${VERSION}_linux_${ARCH}.AppImage"
+
       - name: List results
         run: ls -la dist/
 
@@ -85,6 +151,7 @@ jobs:
             dist/*.pkg.tar.zst
             dist/*.ipk
             dist/*.msix
+            dist/*.AppImage
             dist/checksums_*.txt
           if-no-files-found: error
           retention-days: 1

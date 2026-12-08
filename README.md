@@ -1,5 +1,5 @@
 <div align="center" style="margin-bottom: 15px;">
-  <img src="./assets/icon-256.png" width="256" height="auto">
+  <a href="https://github.com/KamishiroIyamoto/mtproxy-checker"><img src="./assets/icon-256.png" width="256" height="auto"></a>
 </div>
 
 # MTProxy Checker
@@ -50,6 +50,7 @@ sha256sum -c checksums_amd64.txt --ignore-missing
 | Arch Linux | `mtproxy-checker_X.Y.Z_linux_<arch>.pkg.tar.zst` |
 | OpenWrt | `mtproxy-checker_X.Y.Z_linux_<arch>.ipk` |
 | Flatpak | `mtproxy-checker_X.Y.Z_linux_<arch>.flatpak` |
+| AppImage | `mtproxy-checker_X.Y.Z_linux_<arch>.AppImage` |
 | Termux (Android) | `mtproxy-checker_X.Y.Z_android_arm64.termux.deb` |
 | Android archive | `mtproxy-checker_X.Y.Z_android_arm64.tar.gz` |
 | Windows MSIX | `mtproxy-checker_X.Y.Z_windows_<arch>.msix` |
@@ -148,6 +149,13 @@ Run it with:
 
 ```bash
 flatpak run io.github.KamishiroIyamoto.mtproxy-checker
+```
+
+#### AppImage (portable `.AppImage`)
+
+```bash
+chmod +x mtproxy-checker_X.Y.Z_linux_amd64.AppImage
+./mtproxy-checker_X.Y.Z_linux_amd64.AppImage
 ```
 
 #### Termux (Android)
@@ -276,7 +284,8 @@ Run `mtproxy-checker --update` to update. What it does depends on how the progra
 | `.rpm` | Same | `sudo dnf install <path>` (or `zypper --no-gpg-checks install`, `yum install`, `rpm -U`, whichever your system has) |
 | `.pkg.tar.zst` | Same | `sudo pacman -U <path>` |
 | `.ipk` | Same | `opkg install <path>` |
-| Flatpak | Same. Run the printed command from a regular terminal, outside the Flatpak sandbox | `flatpak install --user --reinstall <path>` |
+| Flatpak | Same | `flatpak install --user --reinstall <path>` |
+| `.AppImage` | Replaces the `.AppImage` file in place | - |
 | Termux package | Downloads the package (into `~/storage/downloads` if storage access is set up) and prints the command | `apt install <path>` |
 | MSIX | Same. Run the printed command in PowerShell | `Add-AppxPackage -Path <path> -ForceApplicationShutdown` |
 
@@ -316,6 +325,7 @@ Then remove the program the same way you installed it:
 | `.pkg.tar.zst` | `sudo pacman -R mtproxy-checker` |
 | `.ipk` | `opkg remove mtproxy-checker` |
 | Flatpak | `flatpak uninstall io.github.KamishiroIyamoto.mtproxy-checker` |
+| `.AppImage` | `rm mtproxy-checker_X.Y.Z_linux_<arch>.AppImage` |
 | Termux package | `apt remove mtproxy-checker` |
 | Archive in Termux | `rm "$PREFIX/bin/mtproxy-checker"` |
 | MSIX | `Get-AppxPackage *mtproxy-checker* \| Remove-AppxPackage` |

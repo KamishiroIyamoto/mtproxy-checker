@@ -30,6 +30,7 @@ const (
 	methodTermux
 	methodFlatpak
 	methodMSIX
+	methodAppImage
 )
 
 func fileExists(p string) bool {
@@ -48,6 +49,16 @@ func fileContains(path, needle string) bool {
 func globExists(pattern string) bool {
 	m, err := filepath.Glob(pattern)
 	return err == nil && len(m) > 0
+}
+
+func checkWritableDir(dir string) error {
+	f, err := os.CreateTemp(dir, ".mtproxy-write-test-*")
+	if err != nil {
+		return err
+	}
+	name := f.Name()
+	_ = f.Close()
+	return os.Remove(name)
 }
 
 func termuxPrefix() string {
@@ -91,6 +102,9 @@ func detectInstallMethod() installMethod {
 		}
 
 	case "linux":
+		if os.Getenv("APPIMAGE") != "" {
+			return methodAppImage
+		}
 		if fileExists("/.flatpak-info") {
 			return methodFlatpak
 		}
@@ -213,6 +227,8 @@ func packageSuffix(m installMethod) string {
 		return ".flatpak"
 	case methodMSIX:
 		return ".msix"
+	case methodAppImage:
+		return ".appimage"
 	}
 	return ""
 }
@@ -268,7 +284,11 @@ func findAssetForMethod(assets []ghAsset, method installMethod) (*ghAsset, error
 		}
 
 		android := containsAnyToken(name, "android", "termux")
-		if (method == methodTermux) != android {
+		if method == methodTermux {
+			if !android {
+				continue
+			}
+		} else if android {
 			continue
 		}
 		return a, nil
@@ -312,6 +332,43 @@ func downloadAsset(ctx context.Context, asset *ghAsset, destDir string) (string,
 		return "", err
 	}
 	return dest, nil
+}
+
+func downloadFile(ctx context.Context, url, dest string, expectedSize int64) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("download returned %s", resp.Status)
+	}
+
+	tmp := dest + ".part"
+	f, err := os.Create(tmp)
+	if err != nil {
+		return err
+	}
+	n, err := io.Copy(f, resp.Body)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil && expectedSize > 0 && n != expectedSize {
+		err = fmt.Errorf("incomplete download: got %d of %d bytes", n, expectedSize)
+	}
+	if err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := os.Rename(tmp, dest); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
 }
 
 func quoteArg(p string) string {
@@ -383,6 +440,8 @@ func updateFromGitHub(currentVersion string) error {
 	switch method := detectInstallMethod(); method {
 	case methodArchive, methodUnknown:
 		return selfUpdateBinary(ctx, latest)
+	case methodAppImage:
+		return selfUpdateAppImage(ctx, latest)
 	case methodHomebrew:
 		printHomebrewUpdate()
 		return nil
@@ -403,6 +462,59 @@ func selfUpdateBinary(ctx context.Context, latest *selfupdate.Release) error {
 		return fmt.Errorf("couldn't self-update: %w", err)
 	}
 	ui.say(ui.icons.Party, "Successfully updated to version %s", latest.Version())
+	return nil
+}
+
+func selfUpdateAppImage(ctx context.Context, latest *selfupdate.Release) error {
+	appImagePath := os.Getenv("APPIMAGE")
+	if appImagePath == "" {
+		ui.say(ui.icons.Info, "Download the update manually from %s", releasesPage)
+		return fmt.Errorf("APPIMAGE environment variable is not set")
+	}
+	if resolved, err := filepath.EvalSymlinks(appImagePath); err == nil {
+		appImagePath = resolved
+	}
+
+	dir := filepath.Dir(appImagePath)
+	if err := checkWritableDir(dir); err != nil {
+		ui.say(ui.icons.Info, "The AppImage is in a directory that isn't writable (%s).", dir)
+		ui.say(ui.icons.Info, "Move it to a writable folder or download the update manually from %s", releasesPage)
+		return fmt.Errorf("AppImage directory is not writable: %w", err)
+	}
+
+	assets, err := fetchLatestAssets(ctx)
+	if err != nil {
+		ui.say(ui.icons.Info, "Download the update manually from %s", releasesPage)
+		return fmt.Errorf("couldn't fetch the release asset list: %w", err)
+	}
+
+	asset, err := findAssetForMethod(assets, methodAppImage)
+	if err != nil {
+		ui.say(ui.icons.Info, "Download the update manually from %s", releasesPage)
+		return fmt.Errorf("couldn't find a suitable AppImage in the release: %w", err)
+	}
+
+	tmpPath := appImagePath + ".new"
+	ui.say(ui.icons.Download, "Downloading %s...", asset.Name)
+	if err := downloadFile(ctx, asset.BrowserDownloadURL, tmpPath, asset.Size); err != nil {
+		_ = os.Remove(tmpPath)
+		ui.say(ui.icons.Info, "Download the update manually from %s", releasesPage)
+		return fmt.Errorf("couldn't download %s: %w", asset.Name, err)
+	}
+
+	if err := os.Chmod(tmpPath, 0o755); err != nil {
+		_ = os.Remove(tmpPath)
+		return fmt.Errorf("couldn't make the new AppImage executable: %w", err)
+	}
+
+	if err := os.Rename(tmpPath, appImagePath); err != nil {
+		_ = os.Remove(tmpPath)
+		ui.say(ui.icons.Info, "Download the update manually from %s", releasesPage)
+		return fmt.Errorf("couldn't replace the AppImage: %w", err)
+	}
+
+	ui.say(ui.icons.Party, "Successfully updated to version %s", latest.Version())
+	ui.say(ui.icons.Info, "The new AppImage will be used the next time you launch it.")
 	return nil
 }
 
