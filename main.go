@@ -14,6 +14,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/KamishiroIyamoto/mtproxy-checker-core/core"
 )
 
 var version = "dev"
@@ -23,10 +25,21 @@ func main() {
 	lightweight := flag.Bool("lightweight", false, "less stringent check")
 	cleanOnly := flag.Bool("clean", false, "delete the saved proxy lists")
 	updateOnly := flag.Bool("update", false, "update to the latest version")
+	customFile := flag.String("file", "", "check proxies from this file instead of downloading")
+	singleProxy := flag.String("proxy", "", "check a single proxy URL")
 	flag.Parse()
+
 	if flag.NArg() > 0 {
 		ui.fail(fmt.Errorf("unexpected argument %q", flag.Arg(0)))
 		flag.Usage()
+		os.Exit(2)
+	}
+	if *customFile != "" && *singleProxy != "" {
+		ui.fail(errors.New("--file and --proxy cannot be used together"))
+		os.Exit(2)
+	}
+	if (*customFile != "" || *singleProxy != "") && (*updateOnly || *cleanOnly) {
+		ui.fail(errors.New("--file/--proxy cannot be combined with --update or --clean"))
 		os.Exit(2)
 	}
 
@@ -36,8 +49,10 @@ func main() {
 		err = updateFromGitHub(version)
 	case *cleanOnly:
 		err = cleanDataFiles()
+	case *singleProxy != "":
+		err = runSingle(*singleProxy, *lightweight)
 	default:
-		err = run(*lightweight)
+		err = run(*lightweight, *customFile)
 	}
 
 	switch {
@@ -53,18 +68,16 @@ func main() {
 
 func usage() {
 	w := flag.CommandLine.Output()
-	_, _ = fmt.Fprintf(w, `Usage: mtproxy-checker [--lightweight] [--update] [--clean]
+	_, _ = fmt.Fprintf(w, `Usage: mtproxy-checker [--lightweight] [--file PATH] [--proxy URL] [--update] [--clean]
 
 Downloads a fresh MTProto proxy list, checks every proxy and prints
 the working ones, fastest first.
 
 Options:
 	--lightweight less stringent check with a single round of verification
-				  using the help.getNearestDC query
-	--update      update to the latest version. Binaries downloaded as an archive
-				  update themselves; for packages (deb, rpm, apk, ...) the new
-				  package is downloaded and the install command is printed;
-				  for Homebrew the brew command is printed
+	--file PATH   check proxies from a file instead of downloading a fresh list
+	--proxy URL   check a single proxy URL (t.me/proxy, tg://proxy, mtproxy://)
+	--update      update to the latest version
 	--clean       delete %s and %s, then exit
 	-h, --help    show this help
 
@@ -75,7 +88,7 @@ Environment:
 `, inputFileName, outputFileName, storageDir())
 }
 
-func run(lightweight bool) error {
+func run(lightweight bool, customFile string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go func() { <-ctx.Done(); stop() }()
@@ -87,50 +100,60 @@ func run(lightweight bool) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fmt.Errorf("can't create folder %s: %w", dir, err)
 	}
-	inputFile := filepath.Join(dir, inputFileName)
-	outputFile := filepath.Join(dir, outputFileName)
 
-	ui.say(ui.icons.Download, "Downloading a fresh proxy list...")
-	if err := downloadProxyList(ctx, inputFile); err != nil {
-		if ctx.Err() != nil {
-			return ctx.Err()
+	inputFile := customFile
+	if customFile == "" {
+		inputFile = filepath.Join(dir, inputFileName)
+		ui.say(ui.icons.Download, "Downloading a fresh proxy list...")
+		if err := core.DownloadProxyList(ctx, inputFile); err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			fi, statErr := os.Stat(inputFile)
+			if statErr != nil {
+				return fmt.Errorf("couldn't download the proxy list (%v) - check your internet connection and try again", err)
+			}
+			ui.say(ui.icons.Warn, "Couldn't download a fresh list: %v", err)
+			ui.say(ui.icons.Info, "Falling back to the copy saved %s ago", humanAge(time.Since(fi.ModTime())))
 		}
-		fi, statErr := os.Stat(inputFile)
-		if statErr != nil {
-			return fmt.Errorf("couldn't download the proxy list (%v) - check your internet connection and try again", err)
+	} else {
+		ui.say(ui.icons.List, "Using local file: %s", inputFile)
+		if _, err := os.Stat(inputFile); err != nil {
+			return fmt.Errorf("can't read %s: %w", inputFile, err)
 		}
-		ui.say(ui.icons.Warn, "Couldn't download a fresh list: %v", err)
-		ui.say(ui.icons.Info, "Falling back to the copy saved %s ago", humanAge(time.Since(fi.ModTime())))
 	}
 
-	entries, dupes, err := readProxies(inputFile)
+	proxies, dupes, err := core.ParseFile(inputFile)
 	if err != nil {
 		return fmt.Errorf("couldn't read %s: %w", inputFile, err)
 	}
-	if len(entries) == 0 {
+	if len(proxies) == 0 {
 		return fmt.Errorf("no usable proxies in %s - the list looks empty or malformed", inputFile)
 	}
 
-	msg := fmt.Sprintf("Got %s to check", count(len(entries), "proxy", "proxies"))
+	msg := fmt.Sprintf("Got %s to check", count(len(proxies), "proxy", "proxies"))
 	if dupes > 0 {
 		msg += fmt.Sprintf(" (skipped %s)", count(dupes, "duplicate", "duplicates"))
 	}
 	ui.say(ui.icons.List, "%s", msg)
 
+	opts := core.DefaultOptions()
+	opts.Lightweight = lightweight
+
 	if lightweight {
 		ui.say(ui.icons.Check, "Checking them now - this usually takes under a minute. Press Ctrl+C to stop early.")
 	} else {
-		ui.say(ui.icons.Check, "Deep check: every proxy must pass %d rounds in a row - this takes a few minutes. Press Ctrl+C to stop early.", deepRounds)
+		ui.say(ui.icons.Check, "Deep check: every proxy must pass %d rounds in a row - this takes a few minutes. Press Ctrl+C to stop early.", opts.DeepRounds)
 	}
 
-	st := &stats{total: int64(len(entries)), lightweight: lightweight}
 	start := time.Now()
+	resultsCh, st := core.Check(ctx, proxies, opts)
 	done := make(chan struct{})
 	var progressWG sync.WaitGroup
-	progressWG.Go(func() { renderProgress(st, start, done) })
+	progressWG.Go(func() { renderProgress(st, opts, start, done) })
 
-	var working []checkResult
-	for r := range check(ctx, entries, st) {
+	var working []core.Result
+	for r := range resultsCh {
 		working = append(working, r)
 	}
 	close(done)
@@ -139,9 +162,11 @@ func run(lightweight bool) error {
 	elapsed := time.Since(start).Round(100 * time.Millisecond)
 	interrupted := ctx.Err() != nil
 
-	slices.SortFunc(working, func(a, b checkResult) int {
-		return cmp.Compare(a.latency, b.latency)
+	slices.SortFunc(working, func(a, b core.Result) int {
+		return cmp.Compare(a.Latency, b.Latency)
 	})
+
+	outputFile := filepath.Join(dir, outputFileName)
 
 	if len(working) == 0 {
 		if interrupted {
@@ -152,7 +177,7 @@ func run(lightweight bool) error {
 			return err
 		}
 		ui.say(ui.icons.Empty, "No working proxies this time (%s checked in %s).",
-			count(len(entries), "proxy", "proxies"), elapsed)
+			count(len(proxies), "proxy", "proxies"), elapsed)
 		ui.say(ui.icons.Info, "Public lists change often - try again in a while.")
 		return nil
 	}
@@ -165,28 +190,28 @@ func run(lightweight bool) error {
 	if interrupted {
 		ui.say(ui.icons.Stop, "Stopped early after %s - kept the %s found so far.", elapsed, found)
 	} else {
-		ui.say(ui.icons.Party, "Done in %s: %s out of %d!", elapsed, found, len(entries))
+		ui.say(ui.icons.Party, "Done in %s: %s out of %d!", elapsed, found, len(proxies))
 	}
 
 	if lightweight {
-		ui.say(ui.icons.Fast, "Fastest one answered in %s", working[0].latency.Round(time.Millisecond))
+		ui.say(ui.icons.Fast, "Fastest one answered in %s", working[0].Latency.Round(time.Millisecond))
 	} else {
-		ui.say(ui.icons.Fast, "Fastest one: median ping %s", working[0].latency.Round(time.Millisecond))
+		ui.say(ui.icons.Fast, "Fastest one: median ping %s", working[0].Latency.Round(time.Millisecond))
 	}
 
 	ui.say(ui.icons.Save, "Saved to %s", outputFile)
 	fmt.Fprintln(os.Stderr)
 	ui.say(ui.icons.OK, "Working proxies, fastest first:")
 	for _, r := range working {
-		fmt.Println(r.entry.raw)
+		fmt.Println(r.Proxy.Raw)
 	}
 	return nil
 }
 
-func saveResults(path string, working []checkResult) error {
+func saveResults(path string, working []core.Result) error {
 	err := writeFileAtomic(path, func(w io.Writer) error {
 		for _, r := range working {
-			if _, err := fmt.Fprintln(w, r.entry.raw); err != nil {
+			if _, err := fmt.Fprintln(w, r.Proxy.Raw); err != nil {
 				return err
 			}
 		}

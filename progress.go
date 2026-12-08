@@ -3,9 +3,11 @@ package main
 import (
 	"fmt"
 	"time"
+
+	"github.com/KamishiroIyamoto/mtproxy-checker-core/core"
 )
 
-func renderProgress(st *stats, start time.Time, done <-chan struct{}) {
+func renderProgress(st *core.Stats, opts core.Options, start time.Time, done <-chan struct{}) {
 	if !ui.tty {
 		<-done
 		return
@@ -22,16 +24,16 @@ func renderProgress(st *stats, start time.Time, done <-chan struct{}) {
 			line.clear()
 			return
 		case <-ticker.C:
-			alive := st.tcpAlive.Load()
-			stage := fmt.Sprintf("Deep %dx", deepRounds)
-			if st.lightweight {
+			alive := st.TCPAlive.Load()
+			stage := fmt.Sprintf("Deep %dx", opts.DeepRounds)
+			if opts.Lightweight {
 				stage = "Handshake"
 			}
 			line.set(fmt.Sprintf("%c Reachable: %d/%d (%d open) | %s: %d/%d | Working: %d | %s",
 				frames[i%len(frames)],
-				st.tcpDone.Load(), st.total, alive,
-				stage, st.mtDone.Load(), alive,
-				st.working.Load(),
+				st.TCPDone.Load(), st.Total, alive,
+				stage, st.MTDone.Load(), alive,
+				st.Working.Load(),
 				time.Since(start).Truncate(time.Second)))
 		}
 	}

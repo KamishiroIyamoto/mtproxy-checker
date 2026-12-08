@@ -18,6 +18,8 @@ A small Go utility that checks which MTProto proxies in a list actually work. It
 
 - Works on **Linux**, **macOS**, and **Windows**
 - Real MTProto handshake, not just a TCP port check
+- Three input modes: the auto-downloaded public list, a **local file**, or a **single proxy URL**
+- Accepts proxy URLs in `t.me/proxy`, `tg://proxy`, `mtproxy://`, and bare query-string form
 - Two-stage pipeline: fast TCP pre-check (128 parallel) feeds a full MTProto check (64 parallel)
 - Fail-fast: a proxy that drops the connection is rejected immediately instead of waiting for the timeout
 - Duplicate proxies are detected and checked only once
@@ -221,13 +223,33 @@ Press **Ctrl+C** at any time to stop - proxies confirmed so far are still saved.
 Options:
 
 ```
-mtproxy-checker --lightweight  # less stringent check with a single round of verification using the `help.getNearestDC` query
-mtproxy-checker --update       # update to the latest version
-mtproxy-checker --clean        # delete the downloaded and generated proxy lists
-mtproxy-checker --help         # show help, including where the files are stored
+mtproxy-checker                        # download a fresh public list and check everything in it
+mtproxy-checker --file PATH            # check proxies from a local file instead of downloading
+mtproxy-checker --proxy URL            # check a single proxy URL
+mtproxy-checker --lightweight          # less stringent check: single round via help.getNearestDC
+mtproxy-checker --update               # update to the latest version
+mtproxy-checker --clean                # delete the downloaded and generated proxy lists
+mtproxy-checker --help                 # show help, including where the files are stored
 ```
 
-Single-dash forms (`-lightweight`, `-update`, `-clean`) work too.
+Single-dash forms (`-lightweight`, `-update`, `-clean`, `-file`, `-proxy`) work too.
+
+`--file` and `--proxy` are mutually exclusive and cannot be combined with `--update` or `--clean`.
+
+### Supported proxy URL formats
+
+Every proxy is accepted in any of these forms (used by both `--proxy` and `--file`):
+
+```
+https://t.me/proxy?server=1.2.3.4&port=443&secret=...
+tg://proxy?server=1.2.3.4&port=443&secret=...
+mtproxy://server=1.2.3.4&port=443&secret=...
+server=1.2.3.4&port=443&secret=...
+```
+
+The `secret` value may be hex, URL-safe base64 with padding, or URL-safe base64 without padding.
+
+`--file` expects one proxy per line; empty lines and lines starting with `#` are ignored.
 
 Save only the list to a file:
 
@@ -253,7 +275,9 @@ Messages and progress go to `stderr`; `stdout` contains **only** the proxy URLs.
   <img src="./assets/screenshot.png" width="720" height="auto">
 </div>
 
-What happens:
+What happens depends on the mode you pick.
+
+### Default mode (no flags)
 
 1. In the background, the program checks whether a newer version exists.
 2. It downloads a fresh proxy list from [SoliSpirit/mtproto](https://github.com/SoliSpirit/mtproto) into your **Downloads** folder as `all_proxies.txt`. If the download fails but a previous copy exists, that copy is used and you're told how old it is.
@@ -262,6 +286,14 @@ What happens:
 5. Working proxies are sorted by latency and written to `working_proxies.txt` in the same folder.
 6. The sorted list is printed to `stdout`.
 7. If a newer version was found, a notice is printed at the very end.
+
+### Local file mode (`--file PATH`)
+
+Same as above, except step 2 is skipped: proxies are read from the given file. The sorted results are still written to `working_proxies.txt` and printed to `stdout`.
+
+### Single proxy mode (`--proxy URL`)
+
+Only one proxy is checked. The program prints whether it works and, if it does, the proxy URL to `stdout`. Nothing is saved and no files are written.
 
 ---
 
@@ -295,11 +327,22 @@ Run `mtproxy-checker --update` to update. What it does depends on how the progra
 
 ## Configuration
 
-All settings live in `config.go`. Changing any of these requires building from source.
+The checking logic lives in a separate module, [**mtproxy-checker-core**](https://github.com/KamishiroIyamoto/mtproxy-checker-core). Its tunables are in `core/config.go`:
+
+- `DefaultTCPWorkers` — number of parallel TCP pre-checks (128)
+- `DefaultTCPTimeout` — per-connection TCP timeout (3 s)
+- `DefaultMTWorkers` — number of parallel MTProto checks (64)
+- `DefaultMTTimeout` — per-proxy MTProto timeout (10 s)
+- `DefaultMTAttempts` — MTProto reconnect attempts before a proxy is rejected (1)
+- `DefaultDeepRounds`, `DefaultDeepPings`, `DefaultDeepNumberOfDC`, ... — deep-check parameters
+
+CLI-specific settings — file names, the default folder, GitHub metadata — stay in this repository's `config.go`.
+
+Changing any of these requires building from source.
 
 > **File descriptor limits.** At peak the checker holds about `tcpWorkers + mtprotoWorkers` sockets. The defaults (~200) fit under macOS's default soft limit of 256. If you raise them on macOS, also raise the limit first: `ulimit -n 4096`.
 
-If your network is flaky and you see fewer working proxies than expected, try `mtprotoAttempts = 2` or a longer `tcpTimeout`.
+If your network is flaky and you see fewer working proxies than expected, try `DefaultMTAttempts = 2` or a longer `DefaultTCPTimeout` in the core package.
 
 ---
 

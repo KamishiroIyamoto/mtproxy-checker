@@ -1,11 +1,11 @@
-module mtproxy-checker
+module github.com/KamishiroIyamoto/mtproxy-checker
 
 go 1.27.0
 
 require (
+	github.com/KamishiroIyamoto/mtproxy-checker-core v0.1.0
 	github.com/adrg/xdg v0.5.3
 	github.com/creativeprojects/go-selfupdate v1.7.1
-	github.com/gotd/td v0.167.2
 	golang.org/x/sys v0.50.0
 	golang.org/x/term v0.48.0
 )
@@ -35,6 +35,7 @@ require (
 	github.com/gotd/ige v0.3.0 // indirect
 	github.com/gotd/log v0.1.0 // indirect
 	github.com/gotd/neo v0.1.5 // indirect
+	github.com/gotd/td v0.179.0 // indirect
 	github.com/hashicorp/go-cleanhttp v0.5.2 // indirect
 	github.com/hashicorp/go-retryablehttp v0.7.8 // indirect
 	github.com/hashicorp/go-version v1.9.0 // indirect
