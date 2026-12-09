@@ -3,7 +3,7 @@ runtime: org.freedesktop.Platform
 runtime-version: '26.08'
 sdk: org.freedesktop.Sdk
 sdk-extensions:
-  - org.freedesktop.Sdk.Extension.golang//26.08
+  - org.freedesktop.Sdk.Extension.golang
 command: mtproxy-checker
 
 finish-args:
