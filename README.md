@@ -2,7 +2,7 @@
   <a href="https://github.com/KamishiroIyamoto/mtproxy-checker"><img src="./assets/icon-256.png" width="256" height="auto"></a>
 </div>
 
-# MTProxy Checker
+# MTProxy Checker CLI
 
 [![Clones](https://img.shields.io/badge/dynamic/json?url=https://raw.githubusercontent.com/KamishiroIyamoto/mtproxy-checker/badges/clones.json&query=$.total_short&label=Clones&logo=github&logoColor=white)](https://github.com/KamishiroIyamoto/mtproxy-checker)
 [![Views](https://img.shields.io/badge/dynamic/json?url=https://raw.githubusercontent.com/KamishiroIyamoto/mtproxy-checker/badges/views.json&query=$.total_short&label=Views&logo=github&logoColor=white)](https://github.com/KamishiroIyamoto/mtproxy-checker)
@@ -65,6 +65,7 @@ None of the builds are code-signed. See the notes in the macOS and Windows secti
 #### Homebrew (recommended)
 
 ```bash
+brew trust --cask KamishiroIyamoto/tap/mtproxy-checker
 brew install --cask KamishiroIyamoto/tap/mtproxy-checker
 ```
 

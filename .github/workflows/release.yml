@@ -12,8 +12,27 @@ env:
   APP_ID: io.github.KamishiroIyamoto.mtproxy-checker
 
 jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v8
+        with:
+          version: latest
+
   build:
     name: Build ${{ matrix.arch }}
+    needs: lint
     strategy:
       fail-fast: false
       matrix:
@@ -158,6 +177,7 @@ jobs:
 
   source:
     name: Vendored source tarball (Flathub)
+    needs: lint
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
