@@ -1,0 +1,18 @@
+{
+  "badge": "10 (7d) \u2022 29 (all-time)",
+  "last7": 10,
+  "last7_short": "10",
+  "metric": "views",
+  "repo": "KamishiroIyamoto/mtproxy-checker",
+  "schema": 1,
+  "since": "2026-11-23",
+  "total": 29,
+  "total_short": "29",
+  "updated": "2026-12-26",
+  "window": {
+    "count": 19,
+    "days": 14,
+    "uniques": 16
+  },
+  "window_short": "19"
+}
